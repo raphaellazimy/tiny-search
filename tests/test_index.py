@@ -56,3 +56,26 @@ def test_duplicate_id_is_rejected(index):
         index.add_document("d1", "another text")
     # the rejected document must not have changed the index
     assert index.get_postings("another") == {}
+
+
+def test_save_and_load_round_trip(index, tmp_path):
+    path = tmp_path / "index.json"
+    index.save(path)
+    loaded = InvertedIndex.load(path)
+    assert loaded.postings == index.postings
+    assert loaded.doc_lengths == index.doc_lengths
+
+
+def test_loaded_index_can_still_grow(index, tmp_path):
+    path = tmp_path / "index.json"
+    index.save(path)
+    loaded = InvertedIndex.load(path)
+    loaded.add_document("d3", "a new cat")
+    assert loaded.document_frequency("cat") == 3
+
+
+def test_load_rejects_unknown_format(tmp_path):
+    path = tmp_path / "index.json"
+    path.write_text('{"version": 999}', encoding="utf-8")
+    with pytest.raises(ValueError):
+        InvertedIndex.load(path)

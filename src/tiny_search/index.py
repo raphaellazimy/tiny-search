@@ -4,9 +4,14 @@ Instead of scanning every document at query time, we look up each query term
 and only touch the documents listed for it (its "postings").
 """
 
+import json
 from collections import Counter
+from pathlib import Path
 
 from .tokenizer import tokenize
+
+# Bump this if the layout of the saved file changes.
+FORMAT_VERSION = 1
 
 
 class InvertedIndex:
@@ -38,6 +43,31 @@ class InvertedIndex:
     def document_frequency(self, term: str) -> int:
         """Number of documents containing `term`."""
         return len(self.get_postings(term))
+
+    def save(self, path: str | Path) -> None:
+        """Write the index to `path` as JSON.
+
+        JSON rather than pickle: it is readable, and loading an untrusted
+        file cannot execute code.
+        """
+        data = {
+            "version": FORMAT_VERSION,
+            "doc_lengths": self.doc_lengths,
+            "postings": self.postings,
+        }
+        Path(path).write_text(json.dumps(data), encoding="utf-8")
+
+    @classmethod
+    def load(cls, path: str | Path) -> "InvertedIndex":
+        """Read back an index written by `save`."""
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        if data.get("version") != FORMAT_VERSION:
+            raise ValueError(f"unsupported index format: {data.get('version')!r}")
+
+        index = cls()
+        index.doc_lengths = data["doc_lengths"]
+        index.postings = data["postings"]
+        return index
 
     @property
     def num_documents(self) -> int:
