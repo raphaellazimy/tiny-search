@@ -1,0 +1,1 @@
+Python is a programming language with a readable syntax.
