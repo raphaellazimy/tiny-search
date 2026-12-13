@@ -8,7 +8,7 @@ Planned pipeline:
 2. **Inverted index** – maps each term to the documents containing it, saved to disk as JSON (done)
 3. **Ranking** – TF-IDF and BM25 (done)
 4. **CLI** – `tiny-search index` and `tiny-search query` (done)
-5. **Evaluation** – precision@k and MRR on a public dataset
+5. **Evaluation** – precision@k and MRR on a public dataset (done)
 6. **Hybrid search** – BM25 + embeddings
 7. **API** – FastAPI service
 
@@ -28,6 +28,30 @@ $ tiny-search query warm cat
 
 Options of `query`: `--ranker bm25|tfidf`, `--top-k N`. Both commands accept
 `--index FILE` to choose where the index is stored.
+
+## Evaluation
+
+The rankers are compared on [SciFact](https://github.com/allenai/scifact), in
+the [BEIR](https://github.com/beir-cellar/beir) packaging: 5,183 scientific
+abstracts and 300 test claims, each with the abstracts that are evidence for it.
+
+```bash
+.venv/Scripts/python scripts/download_scifact.py   # saves into data/, not committed
+.venv/Scripts/python scripts/evaluate.py
+```
+
+| Ranker | P@10  | Recall@10 | MRR@10 |
+|--------|-------|-----------|--------|
+| TF-IDF | 0.084 | 0.768     | 0.610  |
+| BM25   | 0.087 | 0.784     | 0.639  |
+
+- **P@10 looks low by construction**: a claim has 1.13 relevant abstracts on
+  average, so even a perfect ranker would reach only about 0.113. Recall@10 and
+  MRR@10 are more telling here.
+- **BM25 beats TF-IDF** on all three: the first relevant abstract tends to
+  appear higher.
+- `k1` and `b` keep their default values; they were not tuned on the test
+  queries, which would make the numbers optimistic.
 
 ## Library usage
 
