@@ -1,6 +1,7 @@
 # tiny-search
 
 A small search engine written from scratch in Python, with no search library.
+The only borrowed part is the optional embedding model used for semantic search.
 
 Planned pipeline:
 
@@ -9,7 +10,7 @@ Planned pipeline:
 3. **Ranking** – TF-IDF and BM25 (done)
 4. **CLI** – `tiny-search index` and `tiny-search query` (done)
 5. **Evaluation** – precision@k and MRR on a public dataset (done)
-6. **Hybrid search** – BM25 + embeddings
+6. **Hybrid search** – BM25 + embeddings (done)
 7. **API** – FastAPI service
 
 ## Command line
@@ -29,6 +30,31 @@ $ tiny-search query warm cat
 Options of `query`: `--ranker bm25|tfidf`, `--top-k N`. Both commands accept
 `--index FILE` to choose where the index is stored.
 
+## Semantic and hybrid search
+
+BM25 only finds documents that contain the words of the query. An embedding
+model ([bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5), run
+locally with [FastEmbed](https://github.com/qdrant/fastembed)) turns texts into
+vectors, so that related texts are close even without a shared word:
+
+```console
+$ pip install -e ".[semantic]"
+$ tiny-search index examples/docs --embeddings
+$ tiny-search query puppy --ranker semantic
+ 1.   0.624  dogs.txt
+ 2.   0.508  cats.txt
+ 3.   0.484  python.txt
+```
+
+`--ranker hybrid` merges the BM25 and semantic rankings with
+[Reciprocal Rank Fusion](https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf):
+each ranking gives a document `1 / (60 + position)`, and the two are added.
+Positions are used because BM25 scores and cosine similarities are not on the
+same scale.
+
+The model is downloaded on first use. It reads English only and truncates long
+documents, so only the beginning of a long file counts in semantic search.
+
 ## Evaluation
 
 The rankers are compared on [SciFact](https://github.com/allenai/scifact), in
@@ -44,13 +70,22 @@ abstracts and 300 test claims, each with the abstracts that are evidence for it.
 |--------|-------|-----------|--------|
 | TF-IDF | 0.084 | 0.768     | 0.610  |
 | BM25   | 0.087 | 0.784     | 0.639  |
+| Semantic (embeddings) | 0.095 | 0.845 | 0.685 |
+| Hybrid (BM25 + semantic) | 0.094 | 0.835 | 0.682 |
 
 - **P@10 looks low by construction**: a claim has 1.13 relevant abstracts on
   average, so even a perfect ranker would reach only about 0.113. Recall@10 and
   MRR@10 are more telling here.
 - **BM25 beats TF-IDF** on all three: the first relevant abstract tends to
   appear higher.
-- `k1` and `b` keep their default values; they were not tuned on the test
+- **Embeddings beat BM25**: claims are often worded differently from the
+  abstracts that support them.
+- **Hybrid does not beat semantic alone here**, it is marginally lower. Fusion
+  gives both rankings the same weight, even when one is clearly weaker. It
+  still improves a lot on BM25.
+- Embedding the 5,183 abstracts took about 10 minutes on a laptop CPU, the
+  price of the better ranking.
+- `k1`, `b` and the fusion constant keep their usual values; they were not tuned on the test
   queries, which would make the numbers optimistic.
 
 ## Library usage

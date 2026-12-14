@@ -76,11 +76,19 @@ def evaluate(
     }
 
 
+def load_corpus(path: str | Path) -> dict[str, str]:
+    """Return {doc_id: title and text} from a `corpus.jsonl` file."""
+    return {
+        record["_id"]: f"{record.get('title', '')} {record['text']}"
+        for record in _read_jsonl(path)
+    }
+
+
 def index_corpus(path: str | Path) -> InvertedIndex:
-    """Build an index from a `corpus.jsonl` file (title and text together)."""
+    """Build an index from a `corpus.jsonl` file."""
     index = InvertedIndex()
-    for record in _read_jsonl(path):
-        index.add_document(record["_id"], f"{record.get('title', '')} {record['text']}")
+    for doc_id, text in load_corpus(path).items():
+        index.add_document(doc_id, text)
     return index
 
 
