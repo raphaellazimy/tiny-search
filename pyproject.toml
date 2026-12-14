@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tiny-search"
 version = "0.1.0"
-description = "A small search engine written from scratch: tokenizer, inverted index, TF-IDF and BM25 ranking."
+description = "A small search engine written from scratch: tokenizer, inverted index, TF-IDF, BM25 and hybrid ranking."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
@@ -15,7 +15,8 @@ dependencies = []
 tiny-search = "tiny_search.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+semantic = ["fastembed>=0.4", "numpy>=1.24"]
+dev = ["pytest>=8", "numpy>=1.24"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
