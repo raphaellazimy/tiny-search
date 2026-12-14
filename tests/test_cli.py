@@ -94,3 +94,49 @@ def test_index_folder_without_documents(tmp_path, capsys):
     assert main(["index", str(tmp_path), "--index", str(path)]) == 1
     assert "no .txt or .md file" in capsys.readouterr().err
     assert not path.exists()
+
+
+@pytest.fixture
+def fake_model(monkeypatch):
+    """Replace the real model: a text becomes (is about a cat, is about a bird)."""
+    np = pytest.importorskip("numpy")
+    from tiny_search import semantic
+
+    def embed(texts):
+        return np.array(
+            [["cat" in t.lower() or "feline" in t, "bird" in t.lower()] for t in texts],
+            dtype=float,
+        )
+
+    monkeypatch.setattr(semantic, "load_embedder", lambda *args: embed)
+
+
+def test_semantic_query_matches_without_a_shared_word(corpus, tmp_path, capsys, fake_model):
+    path = str(tmp_path / "test.idx")
+    main(["index", str(corpus), "--index", path, "--embeddings"])
+    capsys.readouterr()
+
+    assert main(["query", "feline", "--index", path, "--ranker", "semantic"]) == 0
+    assert capsys.readouterr().out.splitlines()[0].endswith("cat.txt")
+
+
+def test_hybrid_query_puts_the_double_match_first(corpus, tmp_path, capsys, fake_model):
+    path = str(tmp_path / "test.idx")
+    main(["index", str(corpus), "--index", path, "--embeddings"])
+    capsys.readouterr()
+
+    assert main(["query", "cat", "sofa", "--index", path, "--ranker", "hybrid"]) == 0
+    assert capsys.readouterr().out.splitlines()[0].endswith("cat.txt")
+
+
+def test_hybrid_query_needs_vectors(index_file, capsys):
+    assert main(["query", "cat", "--index", str(index_file), "--ranker", "hybrid"]) == 1
+    assert "--embeddings" in capsys.readouterr().err
+
+
+def test_indexing_without_embeddings_removes_stale_vectors(corpus, tmp_path, fake_model):
+    path = tmp_path / "test.idx"
+    main(["index", str(corpus), "--index", str(path), "--embeddings"])
+    main(["index", str(corpus), "--index", str(path)])
+
+    assert not (tmp_path / "test.idx.vectors.npz").exists()
