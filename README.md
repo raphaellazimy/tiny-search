@@ -1,9 +1,11 @@
 # tiny-search
 
+[![CI](https://github.com/raphaellazimy/tiny-search/actions/workflows/ci.yml/badge.svg)](https://github.com/raphaellazimy/tiny-search/actions/workflows/ci.yml)
+
 A small search engine written from scratch in Python, with no search library.
 The only borrowed part is the optional embedding model used for semantic search.
 
-Planned pipeline:
+Pipeline:
 
 1. **Tokenizer** – turns raw text into normalized terms (done)
 2. **Inverted index** – maps each term to the documents containing it, saved to disk as JSON (done)
@@ -11,7 +13,7 @@ Planned pipeline:
 4. **CLI** – `tiny-search index` and `tiny-search query` (done)
 5. **Evaluation** – precision@k and MRR on a public dataset (done)
 6. **Hybrid search** – BM25 + embeddings (done)
-7. **API** – FastAPI service
+7. **API** – FastAPI service, tested in CI (done)
 
 ## Command line
 
@@ -54,6 +56,28 @@ same scale.
 
 The model is downloaded on first use. It reads English only and truncates long
 documents, so only the beginning of a long file counts in semantic search.
+
+## HTTP API
+
+The same search is available over HTTP with [FastAPI](https://fastapi.tiangolo.com/):
+
+```console
+$ pip install -e ".[api]"
+$ tiny-search index examples/docs
+$ TINY_SEARCH_INDEX=tiny-search.idx uvicorn tiny_search.api:app   # PowerShell: $env:TINY_SEARCH_INDEX="tiny-search.idx"
+
+$ curl "http://127.0.0.1:8000/search?q=warm+cat&top_k=2"
+{"query":"warm cat","ranker":"bm25","results":[{"rank":1,"doc_id":"cats.txt","score":1.3735695926697864},{"rank":2,"doc_id":"dogs.txt","score":0.4224751723557174}]}
+
+$ curl http://127.0.0.1:8000/health
+{"status":"ok","documents":3,"rankers":["bm25","tfidf"]}
+```
+
+`/search` takes `q`, `ranker` (`bm25`, `tfidf`, and `semantic` or `hybrid` when
+the index was built with `--embeddings`) and `top_k` (1 to 100). Wrong
+parameters give a 422, a semantic query on an index without vectors a 409.
+Interactive documentation is generated at `/docs`. The index is loaded once,
+at startup.
 
 ## Evaluation
 
@@ -111,6 +135,10 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -e ".[dev]"
 .venv/Scripts/python -m pytest
 ```
+
+GitHub Actions runs the tests on Python 3.10 and 3.12 for every push. The
+embedding model is replaced by hand-made vectors in the tests, so CI downloads
+nothing and finishes in seconds.
 
 ## License
 
