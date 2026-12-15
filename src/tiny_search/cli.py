@@ -15,22 +15,12 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from .hybrid import reciprocal_rank_fusion
 from .index import InvertedIndex
-from .ranking import search_bm25, search_tfidf
+from .searcher import RANKERS, Searcher, vectors_path
 
 DEFAULT_INDEX = "tiny-search.idx"
 TEXT_SUFFIXES = {".txt", ".md"}
-KEYWORD_RANKERS = {"bm25": search_bm25, "tfidf": search_tfidf}
-VECTOR_RANKERS = ["hybrid", "semantic"]  # need the vectors file
-# How many results of each ranker the hybrid search merges.
-CANDIDATES = 100
 MISSING_DEPENDENCY = 'embeddings need extra packages: pip install -e ".[semantic]"'
-
-
-def vectors_path(index_path: str) -> Path:
-    """The file holding the document vectors, next to the index."""
-    return Path(f"{index_path}.vectors.npz")
 
 
 def read_documents(folder: Path) -> dict[str, str]:
@@ -99,25 +89,24 @@ def run_index(args: argparse.Namespace) -> int:
 
 def run_query(args: argparse.Namespace) -> int:
     try:
-        index = InvertedIndex.load(args.index)
+        searcher = Searcher.load(args.index)
     except FileNotFoundError:
         return _error(f"no index at {args.index}, run `tiny-search index FOLDER` first")
     except ValueError as exc:  # not JSON, or written by another format version
         return _error(f"cannot read {args.index}: {exc}")
+    except ImportError:
+        return _error(MISSING_DEPENDENCY)
 
+    if args.ranker in ("hybrid", "semantic") and not searcher.has_vectors:
+        return _error(
+            f"no vectors for {args.index}, run `tiny-search index FOLDER --embeddings` first"
+        )
     # nargs="+" gives a list of words, so quotes around the query are optional.
     query = " ".join(args.words)
-    if args.ranker in KEYWORD_RANKERS:
-        results = KEYWORD_RANKERS[args.ranker](index, query, top_k=args.top_k)
-    else:
-        if not vectors_path(args.index).is_file():
-            return _error(
-                f"no vectors for {args.index}, run `tiny-search index FOLDER --embeddings` first"
-            )
-        try:
-            results = _search_with_vectors(index, query, args)
-        except ImportError:
-            return _error(MISSING_DEPENDENCY)
+    try:
+        results = searcher.search(query, args.ranker, top_k=args.top_k)
+    except ImportError:
+        return _error(MISSING_DEPENDENCY)
     if not results:
         print("No matching document.")
         return 0
@@ -127,25 +116,6 @@ def run_query(args: argparse.Namespace) -> int:
     for rank, (doc_id, score) in enumerate(results, start=1):
         print(f"{rank:>2}. {score:7.{decimals}f}  {doc_id}")
     return 0
-
-
-def _search_with_vectors(
-    index: InvertedIndex, query: str, args: argparse.Namespace
-) -> list[tuple[str, float]]:
-    """Run the semantic or hybrid ranker."""
-    from .semantic import VectorIndex, load_embedder
-
-    vectors = VectorIndex.load(vectors_path(args.index))
-    embed = load_embedder(vectors.model_name)
-    if args.ranker == "semantic":
-        return vectors.search(query, embed, top_k=args.top_k)
-
-    depth = max(CANDIDATES, args.top_k)
-    rankings = [
-        [doc_id for doc_id, _ in search_bm25(index, query, top_k=depth)],
-        [doc_id for doc_id, _ in vectors.search(query, embed, top_k=depth)],
-    ]
-    return reciprocal_rank_fusion(rankings, top_k=args.top_k)
 
 
 def _error(message: str) -> int:
@@ -185,7 +155,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     query_cmd.add_argument(
         "--ranker",
-        choices=sorted([*KEYWORD_RANKERS, *VECTOR_RANKERS]),
+        choices=RANKERS,
         default="bm25",
         help="default: %(default)s",
     )
