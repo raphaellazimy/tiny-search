@@ -16,7 +16,8 @@ tiny-search = "tiny_search.cli:main"
 
 [project.optional-dependencies]
 semantic = ["fastembed>=0.4", "numpy>=1.24"]
-dev = ["pytest>=8", "numpy>=1.24"]
+api = ["fastapi>=0.110", "uvicorn>=0.29"]
+dev = ["pytest>=8", "numpy>=1.24", "fastapi>=0.110", "httpx>=0.27"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
